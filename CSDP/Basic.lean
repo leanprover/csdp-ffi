@@ -133,7 +133,8 @@ inductive Block where
 /--
 Solution returned by `solve`. `ret = 0` indicates success per CSDP
 conventions; nonzero values correspond to CSDP failure codes (with `99`
-reserved for an internal allocation failure in the bridge).
+reserved for an internal allocation failure in the bridge, and `100` for a
+problem `solve` refuses to pass to CSDP; see `solve`).
 -/
 structure Solution where
   /-- CSDP return code; `0` means success. -/
@@ -170,8 +171,9 @@ private def splitBlocks (blockSizes : Array Int32) (flat : FloatArray) :
       off := off + total
   return out
 
-/-- Solve `p` via CSDP's `easy_sdp`. -/
-def solve (p : Problem) : Solution :=
+/-- Pass `p` to CSDP's `easy_sdp` as is. Only for problems `solve` has
+checked: CSDP terminates the process on some inputs. -/
+private def solveUnchecked (p : Problem) : Solution :=
   let nb := p.numBlocks
   let nc := p.numConstraints
   let _ := (nb, nc) -- consume to avoid unused-variable warning in v0
@@ -194,5 +196,109 @@ def solve (p : Problem) : Solution :=
     X    := splitBlocks p.blockSizes raw.X
     y    := raw.y
     Z    := splitBlocks p.blockSizes raw.Z }
+
+/-- Return code for a problem `solve` does not pass to CSDP: an entry names a
+constraint, block, row or column out of range, or no constraint has any
+entries. -/
+def retRejected : Nat := 100
+
+/-- Return code for a constraint `0 = bᵢ` with `bᵢ ≠ 0`: the problem is
+primal infeasible on its face, matching CSDP's own code `1`. -/
+def retPrimalInfeasible : Nat := 1
+
+/-- Order of a block, ignoring whether it is an SDP or a diagonal block. -/
+private def blockOrder (s : Int32) : Nat :=
+  if s < 0 then (-s).toNatClampNeg else s.toNatClampNeg
+
+/-- A failed solution that never reached CSDP. -/
+private def notSolved (ret : Nat) : Solution :=
+  { ret, pobj := 0, dobj := 0, X := #[], y := .empty, Z := #[] }
+
+/--
+Solve `p` via CSDP's `easy_sdp`.
+
+CSDP runs in this process, and it calls `exit()` on some inputs instead of
+returning an error: `sort_entries` exits (code 206) on a constraint `Aᵢ`
+with no entries, and `initsoln` hands a zero-order block to BLAS `dgemm`,
+which some BLAS implementations (Accelerate) answer by exiting. So `solve`
+first removes or rejects these inputs, and CSDP never sees them:
+
+* a constraint with no entries and `bᵢ = 0` holds for every `X`: it is
+  dropped, and gets `yᵢ = 0` in the returned solution;
+* a constraint with no entries and `bᵢ ≠ 0` reads `0 = bᵢ`: `solve` returns
+  `retPrimalInfeasible` without calling CSDP;
+* a zero-order block carries no variables: it is dropped, and gets an empty
+  block in the returned `X` and `Z`, so block numbers are unchanged;
+* an entry out of range, or a problem with no nonempty constraint left, is
+  rejected with `retRejected`.
+
+A solution that never reached CSDP has empty `X`, `y` and `Z`.
+-/
+def solve (p : Problem) : Solution := Id.run do
+  let k := p.numConstraints
+  let nb := p.numBlocks
+  let orders : Array Nat := p.blockSizes.map blockOrder
+  -- Entries must name a nonzero-order block and lie inside it.
+  let inRange (blk row col : UInt32) : Bool :=
+    1 ≤ blk.toNat && blk.toNat ≤ nb &&
+      (let o := orders[blk.toNat - 1]!
+       1 ≤ row.toNat && row.toNat ≤ o && 1 ≤ col.toNat && col.toNat ≤ o)
+  let mut used : Array Bool := Array.replicate k false
+  for t in p.a do
+    let i := t.constraint.toNat
+    if !(1 ≤ i && i ≤ k && inRange t.block t.row t.col) then
+      return notSolved retRejected
+    used := used.set! (i - 1) true
+  for t in p.c do
+    if !inRange t.block t.row t.col then return notSolved retRejected
+  -- New 1-based constraint numbers; `0` marks a dropped constraint.
+  let mut newRow : Array Nat := Array.replicate k 0
+  let mut b' : Array Float := #[]
+  for i in [0:k] do
+    if used[i]! then
+      b' := b'.push p.b[i]!
+      newRow := newRow.set! i b'.size
+    else if p.b[i]! != 0.0 then
+      return notSolved retPrimalInfeasible
+  if b'.isEmpty then return notSolved retRejected
+  -- New 1-based block numbers; `0` marks a dropped block.
+  let mut newBlock : Array Nat := Array.replicate nb 0
+  let mut sizes' : Array Int32 := #[]
+  for j in [0:nb] do
+    if orders[j]! ≠ 0 then
+      sizes' := sizes'.push p.blockSizes[j]!
+      newBlock := newBlock.set! j sizes'.size
+  if b'.size = k ∧ sizes'.size = nb then
+    return solveUnchecked p
+  let reBlock (blk : UInt32) : UInt32 := UInt32.ofNat newBlock[blk.toNat - 1]!
+  let sol := solveUnchecked
+    { p with
+      blockSizes := sizes'
+      b := b'
+      c := p.c.map fun t => { t with block := reBlock t.block }
+      a := p.a.map fun t =>
+        { t with
+          constraint := UInt32.ofNat newRow[t.constraint.toNat - 1]!
+          block := reBlock t.block } }
+  -- Put the dropped constraints and blocks back.
+  let y : FloatArray := Id.run do
+    if sol.y.size ≠ b'.size then return sol.y
+    let mut y := FloatArray.empty
+    for i in [0:k] do
+      let r := newRow[i]!
+      y := y.push (if r = 0 then 0.0 else sol.y[r - 1]!)
+    return y
+  let expand (blocks : Array Block) : Array Block := Id.run do
+    if blocks.size ≠ sizes'.size then return blocks
+    let mut out : Array Block := Array.mkEmpty nb
+    for j in [0:nb] do
+      let r := newBlock[j]!
+      if r = 0 then
+        out := out.push
+          (if p.blockSizes[j]! < 0 then .diag 0 .empty else .sdp 0 .empty)
+      else
+        out := out.push (blocks[r - 1]?.getD (.sdp 0 .empty))
+    return out
+  return { sol with y, X := expand sol.X, Z := expand sol.Z }
 
 end CSDP
