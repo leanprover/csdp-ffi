@@ -153,6 +153,14 @@ precompiled Lean libraries, the test driver, a native executable, an explicit
 Lean `--setup` invocation, and regeneration of a missing platform CSDP artifact
 without rebuilding the portable consumer olean.
 
+## Lean toolchain
+
+`csdp-ffi` tracks Lean release candidates as well as stable releases. It has
+no Lean dependencies, so it moves to each new release as soon as it is tagged.
+Bumps are opened, and merged once CI is green, by Kim Morrison's toolchain-bump
+agent. When bumping, also update `tests/downstream/lean-toolchain` and the
+audited digests in `scripts/install-toolchain.sh`.
+
 ## Repository layout
 
 ```

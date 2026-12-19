@@ -91,20 +91,20 @@ else
   # Keep the emergency direct-download path as auditable as the ordinary elan
   # path. A toolchain bump must update these digests from the Lean release.
   case "$VERSION:$ARCH" in
-    v4.34.0-rc1:linux)
-      EXPECTED_SHA256="41dc6a6ec143ece8ed4ba4c4c6978c91f21ad5cbe3c4e7728ad31b869961dc17"
+    v4.38.0-rc2:linux)
+      EXPECTED_SHA256="b812fbdacc61221f732a61f451e5a67a334e271a634272d4fca2f537a2e4f84a"
       ;;
-    v4.34.0-rc1:linux_aarch64)
-      EXPECTED_SHA256="e5b8ca631c1a5dce9e8477664f01543cf192737d63b3fbef43f3fae176efdabe"
+    v4.38.0-rc2:linux_aarch64)
+      EXPECTED_SHA256="eac0ac7ab8a17f19835ab8d893e2e0230323fb22c98cc87f4ed33b93f80e9a28"
       ;;
-    v4.34.0-rc1:darwin)
-      EXPECTED_SHA256="c011bf88cd984cab01d2be5b0ed98e1a23aa744ad5f8cf77e6f5c8cec82e63f9"
+    v4.38.0-rc2:darwin)
+      EXPECTED_SHA256="9614a8e8001b7aab4da94e1a747b2a04bf4db2610df63c4b2c6d15cc22b51781"
       ;;
-    v4.34.0-rc1:darwin_aarch64)
-      EXPECTED_SHA256="ae1f70cd5a72eeb93f8600edfeaed8550b9c9b073f04162ab6d721ab801ed709"
+    v4.38.0-rc2:darwin_aarch64)
+      EXPECTED_SHA256="5a5e166a920f8b074a1f2a4ae7c97ec1205dcaab2d51399efad16e9a7586ed7a"
       ;;
-    v4.34.0-rc1:windows)
-      EXPECTED_SHA256="8821688676d68729d8fd509402246ec85913033ea0aec3cb7e68ce027bcc757c"
+    v4.38.0-rc2:windows)
+      EXPECTED_SHA256="ee3b1c77f964cdedddba6d09da0939c9118095182e168528e919cb684e937272"
       ;;
     *)
       echo "No audited SHA-256 digest for Lean $VERSION on $ARCH" >&2
