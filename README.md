@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/leanprover/csdp-ffi/actions/workflows/ci.yml/badge.svg)](https://github.com/leanprover/csdp-ffi/actions/workflows/ci.yml)
 
-> **Archived.** This repository is no longer maintained. Its only consumer,
+> **Archived.** This repository is no longer maintained. Its main consumer,
 > [leanprover/sos](https://github.com/leanprover/sos), now uses its own
 > pure-Lean SDP solver (leanprover/sos#99) and no longer needs CSDP or
 > BLAS/LAPACK. The repository stays available so existing pins keep
