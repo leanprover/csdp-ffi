@@ -2,6 +2,12 @@
 
 [![CI](https://github.com/leanprover/csdp-ffi/actions/workflows/ci.yml/badge.svg)](https://github.com/leanprover/csdp-ffi/actions/workflows/ci.yml)
 
+> **Archived.** This repository is no longer maintained. Its main consumer,
+> [leanprover/sos](https://github.com/leanprover/sos), now uses its own
+> pure-Lean SDP solver (leanprover/sos#99) and no longer needs CSDP or
+> BLAS/LAPACK. The repository stays available so existing pins keep
+> building.
+
 Lean 4 FFI bindings for the [CSDP](https://github.com/coin-or/Csdp)
 semidefinite-programming solver. Wraps the high-level `easy_sdp` entry
 point so Lean code can solve standard-form SDPs
